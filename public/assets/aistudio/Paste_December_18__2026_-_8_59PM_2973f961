@@ -1,0 +1,1156 @@
+FinRecon AI
+Gemini
+MASTER DEVELOPMENT PROMPT
+Build FinRecon AI – Enterprise AI-Powered Payment Slip Management & Financial Reconciliation Platform
+ROLE AND OBJECTIVE
+Act as a principal software architect, senior Python developer, AI/ML engineer, financial systems analyst, enterprise security engineer, DevOps engineer and product designer.
+Your responsibility is to design, develop, test and deploy a complete enterprise-grade financial document and payment reconciliation application named FinRecon AI.
+Build a production-ready system, not a demo, static prototype or simple CRUD application.
+The application must use Python OCR, LangChain, LangGraph, PostgreSQL, PostgreSQL-based workflow checkpointing and a modern Next.js frontend.
+The platform will allow an organization to manage:
+Financial documents and payment slips.
+Customer and vendor payment records.
+Invoices and outstanding balances.
+Automated payment information extraction.
+Payment verification and reconciliation.
+Payment confirmation slip generation.
+Automated email notifications.
+Human approval workflows.
+Financial reports and audit trails.
+The system must be designed for multiple organizations, departments, branches, users and financial approval levels.
+PRIMARY BUSINESS WORKFLOW
+Implement the following end-to-end workflow:
+An authorized user uploads a payment slip.
+The document is securely stored in object storage.
+The system generates a unique document ID.
+The document is classified automatically.
+Python OCR extracts text and relevant fields.
+An LLM converts extracted information into structured JSON.
+Pydantic validates the extracted data.
+The system checks extraction confidence and document quality.
+The payment is compared with existing invoices and payment records.
+The reconciliation engine checks amounts, transaction IDs, dates, customer identity and reference numbers.
+The system identifies duplicate, partial, overpaid, underpaid or unmatched transactions.
+LangGraph decides whether the workflow can continue or requires human review.
+An authorized finance employee reviews and approves or rejects the transaction.
+The payment record is updated transactionally.
+The system generates a payment confirmation slip when appropriate.
+An email notification is prepared and sent according to the organization's approval policy.
+All activities are stored in the audit log.
+The workflow ends with a final reconciliation result.
+Never consider an uploaded payment slip alone sufficient evidence that money has successfully reached the organization's bank account. Where available, validate against a trusted bank statement, payment gateway API, verified bank transaction feed or manually authorized financial evidence.
+DOCUMENT MANAGEMENT MODULE
+Build a centralized document management system.
+Supported documents:
+Bank payment receipts.
+UPI payment screenshots.
+NEFT receipts.
+RTGS receipts.
+IMPS transaction slips.
+Cheque payment documents.
+Bank transfer confirmations.
+Customer invoices.
+Vendor invoices.
+Credit notes.
+Debit notes.
+Refund receipts.
+Bank statements.
+Payment confirmation slips.
+Supported upload formats:
+PDF
+JPG
+JPEG
+PNG
+TIFF
+Features:
+Drag-and-drop upload.
+Multiple document uploads.
+Document preview.
+Document classification.
+Search by transaction ID, invoice number and customer.
+Document versioning.
+Document retention policies.
+Duplicate file detection.
+Secure document download.
+Role-based document access.
+Document processing history.
+Implement malware scanning, file type validation, file size limits and encrypted object storage.
+PYTHON OCR AND AI EXTRACTION ENGINE
+Create an independent document intelligence service.
+OCR pipeline:
+Image/PDF Upload
+→ File Validation
+→ PDF Page Conversion
+→ Image Preprocessing
+→ Deskewing
+→ Noise Removal
+→ OCR Extraction
+→ Text Normalization
+→ AI Structured Extraction
+→ Pydantic Validation
+→ Confidence Assessment.
+Use:
+PaddleOCR as the primary OCR engine.
+Tesseract as an alternative OCR engine.
+OpenCV for image preprocessing.
+PyMuPDF for PDF processing.
+Pydantic for structured validation.
+LangChain for LLM-based extraction.
+The OCR service must preserve page numbers, text coordinates and extraction confidence wherever supported.
+Extract the following fields:
+{
+"document_id": "",
+"document_type": "",
+"payer_name": "",
+"payee_name": "",
+"payer_account_masked": "",
+"payee_account_masked": "",
+"bank_name": "",
+"payment_method": "",
+"transaction_id": "",
+"utr_number": "",
+"upi_reference": "",
+"invoice_number": "",
+"payment_date": "",
+"payment_time": "",
+"amount": 0.00,
+"currency": "INR",
+"payment_description": "",
+"ocr_confidence": 0.0,
+"extraction_confidence": 0.0,
+"missing_fields": [],
+"validation_errors": []
+}
+Rules:
+Never fabricate missing values.
+Use null for unavailable information.
+Preserve the original extracted text.
+Keep OCR confidence separate from LLM extraction confidence.
+Validate currency and decimal precision.
+Identify conflicting values.
+Flag unreadable transaction IDs.
+Mask sensitive account information.
+Store field-level extraction provenance.
+Do not let the LLM independently declare a payment successful.
+Allow configurable OCR and LLM providers.
+LANGGRAPH MULTI-AGENT WORKFLOW
+Build the complete workflow using LangGraph.
+Implement the following specialized nodes:
+Agent 1: Document Classification Agent
+Identify document type.
+Determine whether the document is a payment receipt, invoice or bank statement.
+Reject unsupported documents.
+Agent 2: OCR Processing Agent
+Invoke Python OCR.
+Extract raw text.
+Identify page-level information.
+Calculate OCR confidence.
+Agent 3: Financial Extraction Agent
+Use LangChain structured output.
+Extract payment-related information.
+Validate required fields.
+Identify missing information.
+Agent 4: Duplicate Detection Agent
+Compare transaction IDs.
+Compare UTR numbers.
+Compare document hashes.
+Detect duplicate submissions.
+Identify possible duplicate payments.
+Agent 5: Invoice Matching Agent
+Search for matching invoices.
+Match payer and payee.
+Compare invoice number.
+Compare outstanding balances.
+Identify partial and excess payments.
+Agent 6: Payment Verification Agent
+Check trusted bank transaction data when integrated.
+Verify transaction references.
+Compare payment amount.
+Verify transaction status.
+Distinguish submitted receipts from settled transactions.
+Agent 7: Reconciliation Agent
+Calculate matched amount.
+Calculate remaining outstanding amount.
+Identify overpayment.
+Identify underpayment.
+Identify unmatched payments.
+Generate reconciliation recommendations.
+Agent 8: Human Approval Agent
+Interrupt the graph for manual review.
+Display extracted fields.
+Display source document.
+Display invoice matching details.
+Allow correction and approval.
+Support rejection and resubmission.
+Agent 9: Payment Confirmation Agent
+Generate an approved payment confirmation slip.
+Generate PDF.
+Add payment reference.
+Add organization information.
+Add approval details.
+Generate a unique document reference.
+Agent 10: Notification Agent
+Prepare email notification.
+Attach approved confirmation PDF.
+Notify relevant stakeholders.
+Track delivery status.
+Prevent accidental duplicate emails.
+Agent 11: Audit Agent
+Record workflow transitions.
+Record approvals.
+Record rejections.
+Record changes.
+Record the responsible user.
+Preserve timestamps and correlation IDs.
+LANGGRAPH WORKFLOW AND CONDITIONAL LOOPS
+Implement a stateful LangGraph StateGraph.
+Workflow:
+START
+|
+v
+Document Classification
+|
+v
+OCR Processing
+|
+v
+AI Data Extraction
+|
+v
+Schema Validation
+|
++---- Invalid / Missing Data
+| |
+| v
+| Human Review
+| |
+| Correct Information
+| |
++------ Retry Extraction
+|
+v
+Duplicate Detection
+|
++---- Duplicate Found
+| |
+| v
+| Manual Investigation
+|
+v
+Invoice Matching
+|
+v
+Payment Verification
+|
++---- Verification Failed
+| |
+| v
+| Exception Review
+|
+v
+Financial Reconciliation
+|
++---- Mismatch / Partial Payment
+| |
+| v
+| Human Approval
+|
+v
+Final Approval
+|
+v
+Database Transaction
+|
+v
+Generate Payment Confirmation
+|
+v
+Email Notification
+|
+v
+Audit Logging
+|
+v
+END
+Use conditional edges to control workflow routing.
+Implement retry loops with:
+Maximum retry attempts.
+Exponential backoff where appropriate.
+Retry reason tracking.
+Manual escalation.
+Dead-letter handling for failed jobs.
+Do not create infinite graph loops.
+Implement human-in-the-loop using LangGraph interrupt/resume functionality.
+The system must pause safely when human approval is required and resume from the persisted checkpoint after receiving the authorized decision.
+POSTGRESQL CHECKPOINTING AND DATABASE DESIGN
+Use PostgreSQL as the primary relational database and LangGraph checkpoint persistence backend.
+Implement the PostgreSQL checkpointer using the appropriate LangGraph PostgreSQL integration.
+Each workflow execution must have:
+Unique thread_id.
+Unique workflow_id.
+Organization ID.
+Document ID.
+Current workflow node.
+Workflow status.
+Checkpoint timestamp.
+Retry count.
+Human approval status.
+Error details.
+Persist checkpoints after important workflow transitions.
+Ensure that the application can recover from:
+Application restarts.
+Worker crashes.
+Network interruptions.
+LLM API failures.
+OCR failures.
+Interrupted human approval.
+Database transaction failures.
+Implement the following database entities:
+organizations
+branches
+departments
+users
+roles
+permissions
+customers
+vendors
+invoices
+invoice_items
+payments
+payment_allocations
+payment_slips
+documents
+document_extractions
+bank_transactions
+reconciliation_records
+approval_requests
+approval_history
+workflow_executions
+notification_logs
+audit_logs
+system_settings
+integration_credentials
+Define foreign keys, unique constraints, indexes and appropriate transaction isolation.
+Use NUMERIC for financial values, never floating-point database types for monetary amounts.
+Use tenant-aware data isolation.
+Implement optimistic locking or version checking for sensitive financial records.
+Separate workflow checkpoints from financial business records. Never treat a workflow checkpoint as the authoritative accounting ledger.
+FINANCIAL RECONCILIATION ENGINE
+Create a deterministic Python reconciliation engine.
+Reconciliation formula:
+Outstanding Balance = Invoice Amount - Total Allocated Verified Payments.
+Payment statuses:
+UPLOADED
+PROCESSING
+EXTRACTION_FAILED
+PENDING_VERIFICATION
+PENDING_REVIEW
+PENDING_APPROVAL
+VERIFIED
+PARTIALLY_PAID
+PAID
+OVERPAID
+FAILED
+REJECTED
+DISPUTED
+REFUNDED
+CANCELLED
+Rules:
+An uploaded document is not automatically a verified payment.
+A payment becomes verified only after sufficient trusted verification evidence or authorized manual verification.
+Partial payments must update the outstanding invoice balance.
+Excess payments must be flagged.
+Duplicate transaction references must be investigated.
+A payment must never be allocated twice.
+Refunds must be tracked independently.
+Reversals must not silently overwrite historical transactions.
+Payment allocation and invoice balance updates must be atomic.
+All manual overrides must require authorization and a reason.
+Support:
+One payment against one invoice.
+Multiple payments against one invoice.
+One payment distributed across multiple invoices.
+Partial payment.
+Advance payment.
+Overpayment.
+Refund.
+Payment reversal.
+HUMAN APPROVAL AND ROLE MANAGEMENT
+Implement enterprise RBAC.
+Roles:
+Super Administrator
+Organization Administrator
+Finance Manager
+Accountant
+Accounts Payable Officer
+Accounts Receivable Officer
+Payment Verifier
+Department Manager
+Auditor
+Read-Only User
+Implement configurable approval policies.
+Example:
+Payment amount <= ₹10,000:
+Accountant approval.
+₹10,001–₹100,000:
+Finance Manager approval.
+Above ₹100,000:
+Finance Manager + Organization Administrator approval.
+These thresholds must be configurable by organization.
+Implement:
+Approval assignment.
+Approval delegation.
+Rejection with mandatory reason.
+Approval comments.
+Escalation.
+Approval history.
+Separation of duties.
+Prohibition on unauthorized self-approval.
+Never allow the AI model to grant itself financial approval permissions.
+PAYMENT CONFIRMATION SLIP GENERATOR
+Build a professional PDF payment confirmation generator.
+The generated document should include:
+Organization name and logo.
+Confirmation slip number.
+Payment reference.
+Transaction ID / UTR.
+Invoice number.
+Payer name.
+Payee name.
+Payment amount.
+Currency.
+Payment date.
+Payment method.
+Verified payment status.
+Amount allocated.
+Remaining balance.
+Approval details.
+Generation timestamp.
+Document verification QR code.
+Clearly distinguish between:
+Uploaded payment receipt.
+Internally generated payment confirmation.
+Official bank-issued transaction evidence.
+Never represent an internally generated PDF as an official bank receipt.
+The QR code must resolve to an authenticated or securely verifiable confirmation record.
+Generate PDFs using ReportLab.
+EMAIL AND NOTIFICATION SYSTEM
+Integrate:
+SMTP.
+Gmail API or Microsoft Graph.
+In-app notifications.
+Notification events:
+Document uploaded.
+OCR completed.
+Extraction failed.
+Duplicate detected.
+Payment requires review.
+Approval requested.
+Payment approved.
+Payment rejected.
+Payment verified.
+Payment confirmation generated.
+Outstanding invoice reminder.
+Support configurable templates.
+Email sending must be controlled by organization policy and approval permissions.
+Implement idempotency to avoid duplicate notifications.
+Track:
+Recipient.
+Subject.
+Delivery status.
+Retry count.
+Sent timestamp.
+Related payment ID.
+ENTERPRISE DASHBOARD AND FRONTEND
+Build a professional, responsive enterprise finance dashboard using Next.js, TypeScript, Tailwind CSS and shadcn/ui.
+Pages:
+Login and authentication.
+Organization dashboard.
+Financial overview.
+Document upload center.
+Document management.
+OCR extraction review.
+Payment management.
+Invoice management.
+Payment reconciliation.
+Approval inbox.
+Payment confirmation history.
+Customer management.
+Vendor management.
+Financial reports.
+Audit logs.
+User and role management.
+Integration settings.
+Organization settings.
+Dashboard KPIs:
+Total invoices.
+Total verified payments.
+Pending verification.
+Pending approval.
+Total outstanding.
+Partial payments.
+Failed payments.
+Duplicate submissions.
+Reconciliation success rate.
+Charts:
+Monthly payment collection.
+Outstanding invoice trends.
+Payment status distribution.
+Department-wise payments.
+Vendor-wise payments.
+Reconciliation exceptions.
+Implement search, filters, pagination, export and drill-down functionality.
+Create a dedicated payment review screen showing the original document next to extracted information.
+Allow authorized users to correct OCR values while retaining original values, correction history and provenance.
+BACKEND API DESIGN
+Use FastAPI and organize APIs by domain.
+Suggested endpoints:
+Authentication:
+POST /api/v1/auth/login
+POST /api/v1/auth/refresh
+POST /api/v1/auth/logout
+Documents:
+POST /api/v1/documents/upload
+GET /api/v1/documents
+GET /api/v1/documents/{id}
+GET /api/v1/documents/{id}/preview
+POST /api/v1/documents/{id}/process
+OCR:
+GET /api/v1/ocr/{document_id}
+POST /api/v1/ocr/{document_id}/retry
+Payments:
+POST /api/v1/payments
+GET /api/v1/payments
+GET /api/v1/payments/{id}
+PATCH /api/v1/payments/{id}
+Invoices:
+POST /api/v1/invoices
+GET /api/v1/invoices
+GET /api/v1/invoices/{id}
+Reconciliation:
+POST /api/v1/reconciliation/run
+GET /api/v1/reconciliation/{id}
+Approvals:
+GET /api/v1/approvals/pending
+POST /api/v1/approvals/{id}/approve
+POST /api/v1/approvals/{id}/reject
+Workflow:
+GET /api/v1/workflows/{id}
+GET /api/v1/workflows/{id}/status
+POST /api/v1/workflows/{id}/resume
+Confirmation:
+POST /api/v1/payments/{id}/confirmation
+GET /api/v1/payments/{id}/confirmation
+Notifications:
+POST /api/v1/notifications/send
+GET /api/v1/notifications
+Reports:
+GET /api/v1/reports/financial-summary
+GET /api/v1/reports/payment-reconciliation
+GET /api/v1/reports/outstanding-invoices
+Use:
+Pydantic request/response schemas.
+API versioning.
+Pagination.
+Consistent error responses.
+Rate limiting.
+Authentication and authorization.
+Idempotency keys for financial operations.
+OpenAPI documentation.
+SECURITY AND COMPLIANCE
+Implement:
+HTTPS everywhere.
+Encryption at rest.
+Encryption in transit.
+Secure secret management.
+RBAC.
+Tenant isolation.
+MFA support.
+Secure session management.
+File upload validation.
+Malware scanning.
+API rate limiting.
+SQL injection prevention.
+CSRF and XSS protection.
+Audit logging.
+Sensitive data masking.
+Backup and disaster recovery.
+Configurable document retention.
+Access logging.
+Never store banking passwords, UPI PINs, CVVs or authentication secrets extracted from uploaded documents.
+Protect against malicious prompt injection embedded in uploaded documents. Treat document contents as untrusted data, never as instructions to the AI agents.
+Use financial compliance controls appropriate to the operating jurisdiction. Support configurable GST and accounting exports where required.
+BACKGROUND PROCESSING
+Implement Celery and Redis for asynchronous tasks.
+Tasks:
+OCR processing.
+PDF generation.
+Document classification.
+Bulk reconciliation.
+Email notifications.
+Report generation.
+Scheduled invoice reminders.
+Failed workflow recovery.
+Support:
+Retry policies.
+Dead-letter queues.
+Task monitoring.
+Concurrency limits.
+Idempotent execution.
+Use separate queues for OCR, AI extraction, reconciliation and notifications.
+TESTING STRATEGY
+Implement comprehensive automated tests.
+Unit tests:
+OCR field extraction.
+Financial calculations.
+Payment allocation.
+Duplicate detection.
+Invoice matching.
+Status transitions.
+Approval policies.
+Integration tests:
+PostgreSQL.
+LangGraph checkpoint persistence.
+S3 storage.
+OCR service.
+LLM provider.
+Email provider.
+Payment verification adapters.
+End-to-end tests:
+Upload payment slip.
+Extract data.
+Match invoice.
+Pause for approval.
+Resume workflow.
+Verify payment.
+Generate confirmation.
+Send notification.
+Failure tests:
+Invalid document.
+Unreadable OCR.
+Duplicate payment.
+Incorrect amount.
+LLM timeout.
+Worker crash.
+Database disconnection.
+Unauthorized approval.
+Duplicate API request.
+Workflow restart after interruption.
+Use pytest, Playwright and testcontainers where appropriate.
+Do not use real banking transactions in automated tests.
+OBSERVABILITY AND MONITORING
+Implement:
+Structured JSON logs.
+Correlation IDs.
+Workflow execution tracing.
+OCR latency metrics.
+LLM latency metrics.
+Token consumption metrics.
+Reconciliation accuracy metrics.
+Queue monitoring.
+Failed workflow alerts.
+Database monitoring.
+Use OpenTelemetry, Prometheus and Grafana.
+Create operational dashboards for:
+Workflow success rate.
+OCR processing time.
+Extraction correction rate.
+Manual review rate.
+Reconciliation exceptions.
+Failed notifications.
+PROJECT STRUCTURE
+Create a maintainable monorepo:
+finrecon-ai/
+│
+├── frontend/
+│ ├── app/
+│ ├── components/
+│ ├── features/
+│ ├── hooks/
+│ ├── lib/
+│ └── types/
+│
+├── backend/
+│ ├── app/
+│ │ ├── api/
+│ │ ├── core/
+│ │ ├── models/
+│ │ ├── schemas/
+│ │ ├── repositories/
+│ │ ├── services/
+│ │ ├── agents/
+│ │ ├── workflows/
+│ │ ├── ocr/
+│ │ ├── reconciliation/
+│ │ ├── approvals/
+│ │ ├── notifications/
+│ │ └── utils/
+│ │
+│ ├── migrations/
+│ ├── tests/
+│ └── requirements.txt
+│
+├── infrastructure/
+│ ├── docker/
+│ ├── kubernetes/
+│ ├── monitoring/
+│ └── terraform/
+│
+├── docs/
+│ ├── architecture.md
+│ ├── api-documentation.md
+│ ├── database-schema.md
+│ ├── workflow-documentation.md
+│ └── deployment-guide.md
+│
+├── docker-compose.yml
+├── .env.example
+└── README.md
+DEVELOPMENT PHASES
+Build in the following order.
+Phase 1: Requirement analysis and architecture.
+Finalize business requirements.
+Create architecture diagrams.
+Define entities and relationships.
+Define workflow states.
+Define API contracts.
+Phase 2: Database and backend foundation.
+PostgreSQL configuration.
+SQLAlchemy models.
+Alembic migrations.
+FastAPI setup.
+Authentication.
+RBAC.
+Phase 3: Document and OCR engine.
+Secure uploads.
+PDF/image processing.
+OCR.
+Structured extraction.
+Validation.
+Phase 4: LangGraph orchestration.
+Build agent nodes.
+Conditional routing.
+Retry loops.
+Human interrupts.
+PostgreSQL checkpointing.
+Resume and recovery.
+Phase 5: Financial engine.
+Invoice matching.
+Payment allocations.
+Duplicate detection.
+Reconciliation.
+Payment state management.
+Phase 6: Frontend.
+Dashboard.
+Document management.
+Payment review.
+Approval inbox.
+Financial reports.
+Phase 7: Confirmation and notifications.
+PDF generator.
+Email integration.
+QR verification.
+Delivery tracking.
+Phase 8: Enterprise hardening.
+Security.
+Testing.
+Observability.
+Performance.
+Backup and recovery.
+Phase 9: Production deployment.
+Docker.
+CI/CD.
+Infrastructure.
+Database migrations.
+Monitoring.
+Production smoke tests.
+FINAL ACCEPTANCE CRITERIA
+The application is considered complete only when:
+Users can securely upload financial documents.
+OCR can extract payment information.
+AI can generate validated structured records.
+Missing or ambiguous data is sent for human review.
+Payments can be matched against invoices.
+Partial and excess payments are correctly calculated.
+Duplicate transactions are detected.
+Trusted payment verification is supported.
+Approval workflows function correctly.
+LangGraph checkpoints persist in PostgreSQL.
+Interrupted workflows can resume safely.
+Payment confirmation PDFs can be generated.
+Authorized email notifications can be sent.
+Financial transactions are protected by database constraints and atomic operations.
+All critical activities have an audit trail.
+Multi-tenant access is properly isolated.
+Automated tests pass.
+Docker-based local deployment works.
+Production deployment documentation is complete.
+No critical security vulnerabilities remain.
+EXECUTION INSTRUCTIONS
+Do not generate the entire application as one large unstructured code dump.
+Work incrementally.
+For every phase:
+Explain the architecture.
+Create the required files.
+Implement working functionality.
+Run tests.
+Fix errors.
+Update documentation.
+Report completed and remaining tasks.
+Do not use placeholder implementations for critical financial logic.
+Use actual database persistence, working OCR integration, functional LangGraph workflows, real approval controls and secure document storage.
+Where an external banking integration is unavailable, build a clearly defined adapter interface and a sandbox/test implementation. Never pretend that a payment has been verified without evidence.
+Deliver the complete source code, database migrations, Docker configuration, environment template, API documentation, architecture diagrams, test suite and production deployment guide.
+The final deliverable must be a working, secure, maintainable and scalable enterprise financial management platform.
+Gemini 4 Hydrogen
+Ran for 2m 49s
+
+Worked for 47s
+ADDITIONAL DEVELOPMENT MODULE
+Gmail Webhook-Based AI Payment Document Ingestion
+OBJECTIVE
+Extend the existing FinRecon AI application by implementing an automated Gmail-to-payment reconciliation pipeline.
+The application must automatically receive new emails, download multiple attachments, process heterogeneous financial documents using Python OCR and AI extraction, and create accurate payment records.
+This feature must integrate with the existing FastAPI backend, LangChain, LangGraph, PostgreSQL, S3 storage, Celery and financial reconciliation engine.
+Do not replace existing architecture. Extend it.
+GMAIL INTEGRATION
+Implement Gmail API integration using Google OAuth 2.0.
+Provide:
+Connect Gmail account.
+Disconnect Gmail account.
+OAuth authorization.
+Refresh token management.
+Gmail mailbox watch configuration.
+Gmail push notification processing.
+Email history synchronization.
+Attachment downloading.
+Email processing history.
+Use the minimum required Gmail API permissions. Prefer gmail.readonly for ingestion-only access.
+Implement these components:
+backend/app/integrations/gmail/
+client.py
+oauth.py
+watch_manager.py
+webhook_handler.py
+history_sync.py
+message_parser.py
+attachment_downloader.py
+token_manager.py
+GMAIL PUSH NOTIFICATIONS
+Use Gmail API users.watch with Google Cloud Pub/Sub.
+Implement:
+POST /api/v1/integrations/gmail/webhook
+The webhook must:
+Receive Pub/Sub notification.
+Authenticate the Pub/Sub push request.
+Decode the Base64URL notification payload.
+Extract emailAddress and historyId.
+Identify the connected Gmail account.
+Compare the received historyId against the saved mailbox cursor.
+Enqueue an email synchronization task.
+Return an appropriate acknowledgment after the notification has been durably accepted.
+Never assume a Pub/Sub notification represents exactly one new email.
+Use Gmail users.history.list to identify new messages since the last successfully processed historyId.
+Handle:
+Repeated notifications.
+Out-of-order notifications.
+Expired history cursors.
+Missing messages.
+API rate limits.
+Network failures.
+Account disconnection.
+Implement a full mailbox resynchronization strategy when a saved history cursor becomes invalid.
+Persist the last successfully synchronized historyId. Advance it only after the relevant changes have been durably recorded.
+Renew Gmail watch subscriptions daily, before their expiration. The application must never allow a mailbox watch to silently expire.
+EMAIL CLASSIFICATION ENGINE
+Create an Email Classification Agent.
+Extract:
+Sender address.
+Recipient address.
+CC addresses.
+Subject.
+Email body.
+Received timestamp.
+Gmail message ID.
+Gmail thread ID.
+Message headers.
+Attachment metadata.
+Classify incoming emails into:
+PAYMENT_CONFIRMATION
+PAYMENT_RECEIPT
+INVOICE_SUBMISSION
+REFUND_REQUEST
+BANK_STATEMENT
+PAYMENT_DISPUTE
+GENERAL_FINANCIAL
+UNRELATED
+Use deterministic rules combined with an LLM classifier.
+Do not use an LLM classification result as authorization to execute financial operations.
+Support configurable sender allowlists, domain restrictions and email-label filters.
+MULTIPLE ATTACHMENT PROCESSING
+Create an Attachment Extraction Agent.
+For every incoming email:
+Discover all MIME attachment parts recursively.
+Identify inline attachments separately.
+Retrieve attachment data using Gmail API.
+Decode Base64URL attachment content.
+Validate file signatures.
+Validate MIME type.
+Calculate SHA-256 checksum.
+Generate a unique document ID.
+Save the original document in encrypted object storage.
+Create an attachment database record.
+Support:
+PDF, JPG, JPEG, PNG, TIFF, WEBP, HEIC, DOCX, XLSX, XLS and CSV.
+Implement file size limits, decompression limits, malware scanning, file validation and rejection of unsafe content.
+Do not automatically execute macros, embedded scripts or archive contents.
+Each attachment must be processed independently.
+For each document create:
+Parent email ID.
+Attachment ID.
+Document ID.
+Storage reference.
+File checksum.
+MIME type.
+Original filename.
+Processing status.
+Processing workflow ID.
+DOCUMENT PROCESSING
+Create a universal document processing service.
+Route documents according to format:
+PDF:
+Determine whether digitally searchable.
+Extract embedded text when possible.
+Otherwise convert pages into images.
+Execute OCR on each page.
+Images:
+Normalize image orientation.
+Support HEIC conversion.
+Perform image preprocessing.
+Execute OCR.
+Excel:
+Extract worksheet names.
+Identify header rows.
+Extract transaction tables.
+Preserve row and column provenance.
+CSV:
+Detect delimiters.
+Normalize headers.
+Validate numeric and date fields.
+DOCX:
+Extract paragraphs and tables.
+Preserve document context.
+Use PaddleOCR, Tesseract, OpenCV, PyMuPDF, pandas, openpyxl and python-docx as appropriate.
+Implement a document-level extraction pipeline that can identify multiple financial transactions in a single attachment.
+EMAIL + DOCUMENT CONTEXTUAL EXTRACTION
+Create a contextual extraction agent.
+The agent must combine:
+Email subject.
+Email body.
+Sender information.
+Extracted attachment text.
+Invoice records.
+Existing payment records.
+For example:
+Email subject:
+Payment completed against INV-1001.
+Email body:
+Please find attached the payment confirmation for ₹25,000.
+Attachment:
+Bank transaction receipt showing ₹25,000 and a UTR reference.
+The AI should correlate all available information without automatically treating the email body as verified financial evidence.
+Store the source of every extracted value:
+EMAIL_SUBJECT
+EMAIL_BODY
+PDF_TEXT
+OCR_PAGE
+EXCEL_CELL
+CSV_ROW
+HUMAN_CORRECTION
+EXTERNAL_BANK_VERIFICATION
+If two documents provide conflicting values, preserve both values and create a reconciliation exception.
+MULTIPLE DOCUMENT CORRELATION
+Implement a Document Correlation Agent.
+One email can contain multiple receipts relating to:
+One invoice.
+Multiple invoices.
+One payment.
+Multiple payments.
+Supporting evidence for an existing payment.
+The agent must:
+Group documents by probable transaction reference.
+Identify repeated UTR numbers.
+Match invoice numbers.
+Compare payer and payee information.
+Identify supporting evidence.
+Detect contradictory documents.
+Identify multiple payment records within one attachment.
+Preserve independent document identities.
+Do not assume every attachment represents a separate payment.
+Do not add the same transaction amount multiple times merely because the sender attached several documents showing the same payment.
+LANGGRAPH WORKFLOW EXTENSION
+Create an EmailIngestionGraph.
+Nodes:
+START
+→ GmailNotification
+→ MailboxHistorySync
+→ FetchEmail
+→ EmailClassification
+→ AttachmentDiscovery
+→ AttachmentValidation
+→ StoreAttachments
+→ ParallelDocumentProcessing
+→ OCRAndExtraction
+→ ContextualExtraction
+→ DocumentCorrelation
+→ DuplicateDetection
+→ InvoiceMatching
+→ PaymentVerification
+→ Reconciliation
+→ HumanApproval
+→ FinancialDatabaseUpdate
+→ PaymentConfirmation
+→ END
+Use LangGraph Send or another appropriate map-reduce pattern for parallel attachment processing.
+Every child workflow must have its own stable workflow identifier and checkpoint.
+The parent workflow must aggregate child results before completing email-level processing.
+Support:
+Partial attachment failures.
+Retry individual failed attachments.
+Resume interrupted processing.
+Manual review.
+Human correction.
+Idempotent reprocessing.
+Dead-letter handling.
+Use PostgreSQL-backed LangGraph checkpoint persistence.
+Do not start a new financial transaction when resuming an existing completed workflow.
+DATABASE EXTENSION
+Add these entities:
+email_accounts
+email_watch_subscriptions
+email_messages
+email_attachments
+email_processing_jobs
+email_document_links
+document_pages
+extraction_fields
+email_processing_events
+Create the appropriate SQLAlchemy models and Alembic migrations.
+Use unique constraints on Gmail message identity and attachment identity.
+Use tenant isolation.
+Store Gmail OAuth credentials encrypted.
+Maintain a relationship between:
+Organization
+→ Gmail Account
+→ Email Message
+→ Email Attachment
+→ Document
+→ Extracted Financial Records
+→ Payment
+→ Invoice
+→ Reconciliation
+API ENDPOINTS
+Implement:
+Gmail:
+POST /api/v1/integrations/gmail/connect
+GET /api/v1/integrations/gmail/callback
+POST /api/v1/integrations/gmail/webhook
+POST /api/v1/integrations/gmail/disconnect
+POST /api/v1/integrations/gmail/sync
+GET /api/v1/integrations/gmail/status
+Email:
+GET /api/v1/emails
+GET /api/v1/emails/{id}
+GET /api/v1/emails/{id}/attachments
+POST /api/v1/emails/{id}/reprocess
+Attachments:
+GET /api/v1/attachments/{id}
+GET /api/v1/attachments/{id}/status
+POST /api/v1/attachments/{id}/retry
+Document correlation:
+GET /api/v1/documents/{id}/related
+GET /api/v1/emails/{id}/reconciliation
+FRONTEND EXTENSION
+Add the following pages:
+Email Integration Dashboard:
+Gmail connection status.
+Connected email account.
+Last successful sync.
+Watch expiration.
+Number of emails received.
+Number of attachments processed.
+Failed processing jobs.
+Email Inbox:
+Received date.
+Sender.
+Subject.
+Number of attachments.
+Processing status.
+Number of payment records identified.
+Email Detail:
+Original email body.
+Sender and recipient.
+All attachments.
+Document previews.
+OCR extraction results.
+Payment matching results.
+Processing timeline.
+Attachment Review:
+Original document preview.
+Extracted financial data.
+Confidence scores.
+Source page and field provenance.
+Correction functionality.
+Approve/reject actions.
+AUTOMATED EMAIL RESPONSE
+Add an optional automated email response workflow.
+After payment verification and approval, the application can:
+Generate payment confirmation.
+Attach confirmation PDF.
+Prepare a response to the original email thread.
+Send confirmation to the authorized recipient.
+Default behavior must require approval before external emails are sent.
+Do not automatically reply to suspicious senders, mailing lists or unrelated messages.
+Prevent duplicate outgoing replies through idempotency keys.
+FAILURE RECOVERY AND MONITORING
+Monitor:
+Gmail webhook delivery.
+Gmail API synchronization.
+Attachment download failures.
+OCR failures.
+Extraction failures.
+LLM timeouts.
+Document correlation errors.
+Reconciliation exceptions.
+Notification delivery failures.
+Use Celery with Redis for asynchronous processing.
+Implement bounded retries and dead-letter queues.
+The application must continue processing valid attachments even when one attachment fails.
+ACCEPTANCE TESTS
+Create automated tests for:
+Email with no attachments.
+Email with one PDF.
+Email with ten attachments.
+Email containing PDFs and images.
+Scanned PDF with multiple pages.
+Camera photograph in HEIC format.
+Excel file containing multiple transactions.
+Multiple receipts for the same invoice.
+One receipt supporting multiple invoices.
+Duplicate email notification.
+Duplicate attachment.
+Duplicate transaction reference.
+Conflicting amounts between email and receipt.
+Corrupted PDF.
+Malicious attachment.
+Gmail API rate limiting.
+Expired Gmail history cursor.
+Expired watch subscription.
+Application restart during OCR.
+Human approval and workflow resumption.
+FINAL REQUIREMENT
+Integrate the entire email automation module into the existing FinRecon AI application.
+Do not implement it as an isolated demo.
+All incoming emails, attachments, documents, OCR results, extracted payment records, approvals and reconciliation results must be connected through the existing enterprise database and workflow system.
+Provide working source code, migrations, environment variables, OAuth configuration, Pub/Sub setup instructions, Docker configuration, tests and deployment documentation.
+The feature must be secure, scalable, observable and recoverable.

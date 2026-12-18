@@ -1,0 +1,591 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document for startup testConnection()
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'mansurdewan26@gmail.com';
+    }
+
+    function orgExists(orgId) {
+      return exists(/databases/$(database)/documents/orgs/$(orgId));
+    }
+
+    function isOrgOwner(orgId) {
+      return isVerifiedUser() && orgExists(orgId) &&
+        get(/databases/$(database)/documents/orgs/$(orgId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isOrgMember(orgId) {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        isOrgOwner(orgId) ||
+        exists(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid))
+      );
+    }
+
+    function isOrgAdmin(orgId) {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        isOrgOwner(orgId) ||
+        (exists(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)).data.role in ['SUPER_ADMIN', 'ORG_ADMIN'])
+      );
+    }
+
+    // Entity Validation Helpers (Pillar 2: Validation Blueprints)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'activeOrgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeOrgId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.activeOrgId is string && isValidId(data.activeOrgId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'ownerUid', 'currency', 'tier1Limit', 'tier2Limit', 'gmailConnected', 'retentionDays', 'autoReplyEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerUid', 'currency', 'tier1Limit', 'tier2Limit', 'gmailConnected', 'gmailEmail', 'gmailHistoryId', 'gmailWatchExpiration', 'lastSyncAt', 'retentionDays', 'allowedSenders', 'autoReplyEnabled', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.currency is string && data.currency.size() == 3
+        && (data.tier1Limit is int || data.tier1Limit is float) && data.tier1Limit >= 0
+        && (data.tier2Limit is int || data.tier2Limit is float) && data.tier2Limit >= data.tier1Limit
+        && data.gmailConnected is bool
+        && (!('gmailEmail' in data) || (data.gmailEmail is string && data.gmailEmail.size() <= 254))
+        && (!('gmailHistoryId' in data) || (data.gmailHistoryId is string && data.gmailHistoryId.size() <= 64))
+        && (!('gmailWatchExpiration' in data) || (data.gmailWatchExpiration is string && data.gmailWatchExpiration.size() <= 64))
+        && (!('lastSyncAt' in data) || (data.lastSyncAt is string && data.lastSyncAt.size() <= 64))
+        && data.retentionDays is int && data.retentionDays >= 30 && data.retentionDays <= 3650
+        && (!('allowedSenders' in data) || (data.allowedSenders is string && data.allowedSenders.size() <= 2000))
+        && data.autoReplyEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrgMember(data, memberUid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'department', 'branch', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'department', 'branch', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == memberUid && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.role in ['SUPER_ADMIN', 'ORG_ADMIN', 'FINANCE_MANAGER', 'ACCOUNTANT', 'AP_OFFICER', 'AR_OFFICER', 'PAYMENT_VERIFIER', 'DEPT_MANAGER', 'AUDITOR', 'READ_ONLY']
+        && data.department is string && data.department.size() <= 80
+        && data.branch is string && data.branch.size() <= 80
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['invoiceNumber', 'partyName', 'partyType', 'department', 'totalAmount', 'paidAmount', 'outstandingAmount', 'currency', 'status', 'dueDate', 'version', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['invoiceNumber', 'partyName', 'partyType', 'department', 'totalAmount', 'paidAmount', 'outstandingAmount', 'currency', 'status', 'dueDate', 'version', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 64
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 160
+        && data.partyType in ['CUSTOMER', 'VENDOR']
+        && data.department is string && data.department.size() <= 80
+        && (data.totalAmount is int || data.totalAmount is float) && data.totalAmount >= 0
+        && (data.paidAmount is int || data.paidAmount is float) && data.paidAmount >= 0
+        && (data.outstandingAmount is int || data.outstandingAmount is float)
+        && data.currency is string && data.currency.size() == 3
+        && data.status in ['OPEN', 'PARTIALLY_PAID', 'PAID', 'OVERPAID', 'DISPUTED', 'CANCELLED']
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && data.version is int && data.version >= 1
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBankTransaction(data) {
+      return data.keys().hasAll(['transactionId', 'utrNumber', 'payerName', 'bankName', 'amount', 'currency', 'valueDate', 'status', 'sourceFeed', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['transactionId', 'utrNumber', 'payerName', 'bankName', 'amount', 'currency', 'valueDate', 'status', 'sourceFeed', 'ownerUid', 'createdAt'])
+        && data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 128
+        && data.utrNumber is string && data.utrNumber.size() <= 128
+        && data.payerName is string && data.payerName.size() <= 160
+        && data.bankName is string && data.bankName.size() <= 120
+        && (data.amount is int || data.amount is float) && data.amount > 0
+        && data.currency is string && data.currency.size() == 3
+        && data.valueDate is string && data.valueDate.size() <= 32
+        && data.status in ['SETTLED', 'PENDING', 'REVERSED', 'FAILED']
+        && data.sourceFeed is string && data.sourceFeed.size() <= 80
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['documentId', 'filename', 'mimeType', 'sha256', 'fileSize', 'documentType', 'sourceChannel', 'ocrConfidence', 'extractionConfidence', 'rawText', 'status', 'version', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['documentId', 'filename', 'mimeType', 'sha256', 'fileSize', 'documentType', 'sourceChannel', 'emailId', 'ocrConfidence', 'extractionConfidence', 'rawText', 'previewDataUrl', 'status', 'version', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.documentId is string && data.documentId.size() >= 1 && data.documentId.size() <= 128
+        && data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 255
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.sha256 is string && data.sha256.size() >= 16 && data.sha256.size() <= 128
+        && data.fileSize is int && data.fileSize >= 0
+        && data.documentType is string && data.documentType.size() <= 64
+        && data.sourceChannel in ['WEB_UPLOAD', 'GMAIL_WEBHOOK', 'GMAIL_SYNC']
+        && (!('emailId' in data) || (data.emailId is string && data.emailId.size() <= 128))
+        && (data.ocrConfidence is int || data.ocrConfidence is float)
+        && (data.extractionConfidence is int || data.extractionConfidence is float)
+        && data.rawText is string && data.rawText.size() <= 60000
+        && (!('previewDataUrl' in data) || (data.previewDataUrl is string && data.previewDataUrl.size() <= 350000))
+        && data.status is string && data.status.size() <= 64
+        && data.version is int && data.version >= 1
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['documentId', 'payerName', 'payeeName', 'bankName', 'paymentMethod', 'transactionId', 'utrNumber', 'invoiceNumber', 'paymentDate', 'amount', 'allocatedAmount', 'currency', 'ocrConfidence', 'extractionConfidence', 'status', 'approvalStatus', 'workflowId', 'version', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['documentId', 'invoiceId', 'emailId', 'payerName', 'payeeName', 'payerAccountMasked', 'payeeAccountMasked', 'bankName', 'paymentMethod', 'transactionId', 'utrNumber', 'upiReference', 'invoiceNumber', 'paymentDate', 'paymentTime', 'amount', 'allocatedAmount', 'currency', 'paymentDescription', 'ocrConfidence', 'extractionConfidence', 'status', 'verificationEvidence', 'reconciliationNote', 'approvalStatus', 'workflowId', 'confirmationId', 'provenanceJson', 'correctionsJson', 'allocationsJson', 'version', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.documentId is string && data.documentId.size() >= 1 && data.documentId.size() <= 128
+        && (!('invoiceId' in data) || (data.invoiceId is string && data.invoiceId.size() <= 128))
+        && (!('emailId' in data) || (data.emailId is string && data.emailId.size() <= 128))
+        && data.payerName is string && data.payerName.size() <= 160
+        && data.payeeName is string && data.payeeName.size() <= 160
+        && (!('payerAccountMasked' in data) || (data.payerAccountMasked is string && data.payerAccountMasked.size() <= 64))
+        && (!('payeeAccountMasked' in data) || (data.payeeAccountMasked is string && data.payeeAccountMasked.size() <= 64))
+        && data.bankName is string && data.bankName.size() <= 120
+        && data.paymentMethod is string && data.paymentMethod.size() <= 64
+        && data.transactionId is string && data.transactionId.size() <= 128
+        && data.utrNumber is string && data.utrNumber.size() <= 128
+        && (!('upiReference' in data) || (data.upiReference is string && data.upiReference.size() <= 128))
+        && data.invoiceNumber is string && data.invoiceNumber.size() <= 64
+        && data.paymentDate is string && data.paymentDate.size() <= 32
+        && (!('paymentTime' in data) || (data.paymentTime is string && data.paymentTime.size() <= 32))
+        && (data.amount is int || data.amount is float) && data.amount >= 0
+        && (data.allocatedAmount is int || data.allocatedAmount is float) && data.allocatedAmount >= 0
+        && data.currency is string && data.currency.size() == 3
+        && (!('paymentDescription' in data) || (data.paymentDescription is string && data.paymentDescription.size() <= 500))
+        && (data.ocrConfidence is int || data.ocrConfidence is float)
+        && (data.extractionConfidence is int || data.extractionConfidence is float)
+        && data.status in ['UPLOADED', 'PROCESSING', 'EXTRACTION_FAILED', 'PENDING_VERIFICATION', 'PENDING_REVIEW', 'PENDING_APPROVAL', 'VERIFIED', 'PARTIALLY_PAID', 'PAID', 'OVERPAID', 'FAILED', 'REJECTED', 'DISPUTED', 'REFUNDED', 'CANCELLED']
+        && (!('verificationEvidence' in data) || (data.verificationEvidence is string && data.verificationEvidence.size() <= 500))
+        && (!('reconciliationNote' in data) || (data.reconciliationNote is string && data.reconciliationNote.size() <= 1000))
+        && data.approvalStatus in ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED']
+        && data.workflowId is string && data.workflowId.size() <= 128
+        && (!('confirmationId' in data) || (data.confirmationId is string && data.confirmationId.size() <= 128))
+        && (!('provenanceJson' in data) || (data.provenanceJson is string && data.provenanceJson.size() <= 12000))
+        && (!('correctionsJson' in data) || (data.correctionsJson is string && data.correctionsJson.size() <= 12000))
+        && (!('allocationsJson' in data) || (data.allocationsJson is string && data.allocationsJson.size() <= 12000))
+        && data.version is int && data.version >= 1
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflow(data) {
+      return data.keys().hasAll(['workflowId', 'threadId', 'documentId', 'currentNode', 'status', 'retryCount', 'humanApprovalStatus', 'nodeHistoryJson', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workflowId', 'threadId', 'documentId', 'paymentId', 'currentNode', 'status', 'retryCount', 'humanApprovalStatus', 'errorDetails', 'nodeHistoryJson', 'checkpointJson', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.workflowId is string && data.workflowId.size() >= 1 && data.workflowId.size() <= 128
+        && data.threadId is string && data.threadId.size() >= 1 && data.threadId.size() <= 128
+        && data.documentId is string && data.documentId.size() >= 1 && data.documentId.size() <= 128
+        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
+        && data.currentNode is string && data.currentNode.size() >= 1 && data.currentNode.size() <= 64
+        && data.status in ['RUNNING', 'INTERRUPTED_REVIEW', 'INTERRUPTED_APPROVAL', 'COMPLETED', 'FAILED', 'DEAD_LETTER']
+        && data.retryCount is int && data.retryCount >= 0
+        && data.humanApprovalStatus in ['NONE', 'PENDING', 'APPROVED', 'REJECTED']
+        && (!('errorDetails' in data) || (data.errorDetails is string && data.errorDetails.size() <= 2000))
+        && data.nodeHistoryJson is string && data.nodeHistoryJson.size() <= 25000
+        && (!('checkpointJson' in data) || (data.checkpointJson is string && data.checkpointJson.size() <= 25000))
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApproval(data) {
+      return data.keys().hasAll(['paymentId', 'workflowId', 'documentId', 'amount', 'currency', 'requiredRole', 'reason', 'status', 'requestedByUid', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['paymentId', 'workflowId', 'documentId', 'invoiceNumber', 'payerName', 'amount', 'currency', 'requiredRole', 'reason', 'status', 'requestedByUid', 'delegatedToEmail', 'decidedByUid', 'decidedByEmail', 'decisionComment', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.paymentId is string && data.paymentId.size() >= 1 && data.paymentId.size() <= 128
+        && data.workflowId is string && data.workflowId.size() >= 1 && data.workflowId.size() <= 128
+        && data.documentId is string && data.documentId.size() >= 1 && data.documentId.size() <= 128
+        && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 64))
+        && (!('payerName' in data) || (data.payerName is string && data.payerName.size() <= 160))
+        && (data.amount is int || data.amount is float) && data.amount >= 0
+        && data.currency is string && data.currency.size() == 3
+        && data.requiredRole is string && data.requiredRole.size() <= 64
+        && data.reason is string && data.reason.size() <= 500
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED']
+        && data.requestedByUid is string && data.requestedByUid.size() <= 128
+        && (!('delegatedToEmail' in data) || (data.delegatedToEmail is string && data.delegatedToEmail.size() <= 254))
+        && (!('decidedByUid' in data) || (data.decidedByUid is string && data.decidedByUid.size() <= 128))
+        && (!('decidedByEmail' in data) || (data.decidedByEmail is string && data.decidedByEmail.size() <= 254))
+        && (!('decisionComment' in data) || (data.decisionComment is string && data.decisionComment.size() <= 1000))
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCounterparty(data) {
+      return data.keys().hasAll(['name', 'partyType', 'department', 'currency', 'paymentTermsDays', 'creditLimit', 'status', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'partyType', 'gstin', 'email', 'phone', 'department', 'currency', 'paymentTermsDays', 'creditLimit', 'status', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.partyType in ['CUSTOMER', 'VENDOR']
+        && (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 32))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && data.department is string && data.department.size() <= 80
+        && data.currency is string && data.currency.size() == 3
+        && data.paymentTermsDays is int && data.paymentTermsDays >= 0 && data.paymentTermsDays <= 365
+        && (data.creditLimit is int || data.creditLimit is float) && data.creditLimit >= 0
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmail(data) {
+      return data.keys().hasAll(['gmailMessageId', 'gmailThreadId', 'sender', 'subject', 'classification', 'receivedAt', 'attachmentCount', 'matchedPaymentCount', 'processingStatus', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['gmailMessageId', 'gmailThreadId', 'sender', 'recipient', 'subject', 'bodyPreview', 'classification', 'receivedAt', 'attachmentCount', 'matchedPaymentCount', 'processingStatus', 'correlationSummary', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.gmailMessageId is string && data.gmailMessageId.size() >= 1 && data.gmailMessageId.size() <= 128
+        && data.gmailThreadId is string && data.gmailThreadId.size() >= 1 && data.gmailThreadId.size() <= 128
+        && data.sender is string && data.sender.size() >= 1 && data.sender.size() <= 254
+        && (!('recipient' in data) || (data.recipient is string && data.recipient.size() <= 254))
+        && data.subject is string && data.subject.size() <= 500
+        && (!('bodyPreview' in data) || (data.bodyPreview is string && data.bodyPreview.size() <= 8000))
+        && data.classification in ['PAYMENT_CONFIRMATION', 'PAYMENT_RECEIPT', 'INVOICE_SUBMISSION', 'REFUND_REQUEST', 'BANK_STATEMENT', 'PAYMENT_DISPUTE', 'GENERAL_FINANCIAL', 'UNRELATED']
+        && data.receivedAt is string && data.receivedAt.size() <= 64
+        && data.attachmentCount is int && data.attachmentCount >= 0
+        && data.matchedPaymentCount is int && data.matchedPaymentCount >= 0
+        && data.processingStatus in ['QUEUED', 'PROCESSING', 'COMPLETED', 'NEEDS_REVIEW', 'FAILED']
+        && (!('correlationSummary' in data) || (data.correlationSummary is string && data.correlationSummary.size() <= 1500))
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConfirmation(data) {
+      return data.keys().hasAll(['slipNumber', 'paymentId', 'amount', 'allocatedAmount', 'remainingBalance', 'currency', 'verificationToken', 'approvedByEmail', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['slipNumber', 'paymentId', 'invoiceNumber', 'transactionId', 'payerName', 'amount', 'allocatedAmount', 'remainingBalance', 'currency', 'verificationToken', 'approvedByEmail', 'ownerUid', 'createdAt'])
+        && data.slipNumber is string && data.slipNumber.size() >= 1 && data.slipNumber.size() <= 64
+        && data.paymentId is string && data.paymentId.size() >= 1 && data.paymentId.size() <= 128
+        && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 64))
+        && (!('transactionId' in data) || (data.transactionId is string && data.transactionId.size() <= 128))
+        && (!('payerName' in data) || (data.payerName is string && data.payerName.size() <= 160))
+        && (data.amount is int || data.amount is float) && data.amount >= 0
+        && (data.allocatedAmount is int || data.allocatedAmount is float) && data.allocatedAmount >= 0
+        && (data.remainingBalance is int || data.remainingBalance is float)
+        && data.currency is string && data.currency.size() == 3
+        && data.verificationToken is string && data.verificationToken.size() >= 8 && data.verificationToken.size() <= 128
+        && data.approvedByEmail is string && data.approvedByEmail.size() <= 254
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['idempotencyKey', 'channel', 'eventType', 'recipient', 'subject', 'status', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['idempotencyKey', 'channel', 'eventType', 'recipient', 'subject', 'status', 'paymentId', 'ownerUid', 'createdAt'])
+        && data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 128
+        && data.channel in ['GMAIL_REPLY', 'EMAIL', 'IN_APP']
+        && data.eventType is string && data.eventType.size() <= 64
+        && data.recipient is string && data.recipient.size() <= 254
+        && data.subject is string && data.subject.size() <= 300
+        && data.status in ['PENDING', 'SENT', 'FAILED']
+        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'correlationId', 'summary', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'correlationId', 'summary', 'ownerUid', 'createdAt'])
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorEmail is string && data.actorEmail.size() <= 254
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 64
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.correlationId is string && data.correlationId.size() >= 1 && data.correlationId.size() <= 128
+        && data.summary is string && data.summary.size() <= 1000
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // Users Collection (PII restricted to owner or bootstrapped admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId) && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeOrgId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Organizations Collection
+    match /orgs/{orgId} {
+      allow get: if isValidId(orgId) && isVerifiedUser() && (!orgExists(orgId) || isOrgMember(orgId));
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(orgId) && isVerifiedUser()
+        && isValidOrganization(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orgId) && isOrgAdmin(orgId)
+        && isValidOrganization(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'currency', 'tier1Limit', 'tier2Limit',
+          'gmailConnected', 'gmailEmail', 'gmailHistoryId', 'gmailWatchExpiration',
+          'lastSyncAt', 'retentionDays', 'allowedSenders', 'autoReplyEnabled', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Members subcollection (RBAC)
+      match /members/{memberUid} {
+        allow get: if isValidId(orgId) && isValidId(memberUid) && isVerifiedUser() && (isOrgMember(orgId) || request.auth.uid == memberUid);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(memberUid) && isVerifiedUser()
+          && isValidOrgMember(incoming(), memberUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (isOrgOwner(orgId) && memberUid == request.auth.uid && incoming().ownerUid == request.auth.uid) ||
+            (isOrgAdmin(orgId) && incoming().ownerUid == request.auth.uid)
+          );
+        allow update: if isValidId(orgId) && isValidId(memberUid) && isOrgAdmin(orgId)
+          && isValidOrgMember(incoming(), memberUid)
+          && incoming().uid == existing().uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'department', 'branch', 'updatedAt']);
+        allow delete: if isValidId(orgId) && isValidId(memberUid) && isOrgAdmin(orgId) && memberUid != existing().ownerUid;
+      }
+
+      // Invoices subcollection
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(orgId) && isValidId(invoiceId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(invoiceId) && isOrgMember(orgId)
+          && isValidInvoice(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(orgId) && isValidId(invoiceId) && isOrgMember(orgId)
+          && isValidInvoice(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'outstandingAmount', 'status', 'version', 'updatedAt']) && incoming().version == existing().version + 1) ||
+            (isOrgAdmin(orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['partyName', 'department', 'totalAmount', 'paidAmount', 'outstandingAmount', 'status', 'dueDate', 'version', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+
+      // Trusted Bank Transactions subcollection
+      match /bankTransactions/{txId} {
+        allow get: if isValidId(orgId) && isValidId(txId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(txId) && isOrgMember(orgId)
+          && isValidBankTransaction(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // Documents subcollection
+      match /documents/{docId} {
+        allow get: if isValidId(orgId) && isValidId(docId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(docId) && isOrgMember(orgId)
+          && isValidDocument(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(orgId) && isValidId(docId) && isOrgMember(orgId)
+          && isValidDocument(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['documentType', 'ocrConfidence', 'extractionConfidence', 'rawText', 'status', 'version', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Payments subcollection
+      match /payments/{paymentId} {
+        allow get: if isValidId(orgId) && isValidId(paymentId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(paymentId) && isOrgMember(orgId)
+          && isValidPayment(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(orgId) && isValidId(paymentId) && isOrgMember(orgId)
+          && isValidPayment(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'invoiceId', 'payerName', 'payeeName', 'bankName', 'paymentMethod',
+              'transactionId', 'utrNumber', 'upiReference', 'invoiceNumber',
+              'paymentDate', 'paymentTime', 'amount', 'allocatedAmount',
+              'paymentDescription', 'status', 'verificationEvidence',
+              'reconciliationNote', 'approvalStatus', 'confirmationId',
+              'provenanceJson', 'correctionsJson', 'allocationsJson', 'version', 'updatedAt'
+            ]) && incoming().version == existing().version + 1) ||
+            isOrgAdmin(orgId)
+          );
+        allow delete: if false;
+      }
+
+      // Workflows subcollection
+      match /workflows/{workflowId} {
+        allow get: if isValidId(orgId) && isValidId(workflowId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(workflowId) && isOrgMember(orgId)
+          && isValidWorkflow(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(orgId) && isValidId(workflowId) && isOrgMember(orgId)
+          && isValidWorkflow(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'paymentId', 'currentNode', 'status', 'retryCount',
+            'humanApprovalStatus', 'errorDetails', 'nodeHistoryJson',
+            'checkpointJson', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Approvals subcollection
+      match /approvals/{approvalId} {
+        allow get: if isValidId(orgId) && isValidId(approvalId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(approvalId) && isOrgMember(orgId)
+          && isValidApproval(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().requestedByUid == request.auth.uid
+          && incoming().status == 'PENDING'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(orgId) && isValidId(approvalId) && isOrgMember(orgId)
+          && isValidApproval(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().requestedByUid == existing().requestedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status == 'PENDING'
+          && (
+            (incoming().status in ['APPROVED', 'REJECTED'] && incoming().decidedByUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedByUid', 'decidedByEmail', 'decisionComment', 'updatedAt'])) ||
+            (incoming().status == 'PENDING' && incoming().diff(existing()).affectedKeys().hasOnly(['delegatedToEmail', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+
+      // Ingested Emails subcollection
+      match /emails/{emailId} {
+        allow get: if isValidId(orgId) && isValidId(emailId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(emailId) && isOrgMember(orgId)
+          && isValidEmail(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(orgId) && isValidId(emailId) && isOrgMember(orgId)
+          && isValidEmail(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['matchedPaymentCount', 'processingStatus', 'correlationSummary', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Confirmation Slips subcollection (append-only)
+      match /confirmations/{confirmationId} {
+        allow get: if isValidId(orgId) && isValidId(confirmationId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(confirmationId) && isOrgMember(orgId)
+          && isValidConfirmation(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // Notification Logs subcollection
+      match /notifications/{notificationId} {
+        allow get: if isValidId(orgId) && isValidId(notificationId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(notificationId) && isOrgMember(orgId)
+          && isValidNotification(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // Customers & Vendors Master Directory subcollection
+      match /counterparties/{partyId} {
+        allow get: if isValidId(orgId) && isValidId(partyId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(partyId) && isOrgMember(orgId)
+          && isValidCounterparty(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(orgId) && isValidId(partyId) && isOrgMember(orgId)
+          && isValidCounterparty(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // Audit Logs subcollection (strictly immutable)
+      match /auditLogs/{auditId} {
+        allow get: if isValidId(orgId) && isValidId(auditId) && isOrgMember(orgId);
+        allow list: if isOrgMember(orgId);
+        allow create: if isValidId(orgId) && isValidId(auditId) && isOrgMember(orgId)
+          && isValidAuditLog(incoming())
+          && incoming().ownerUid == request.auth.uid
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

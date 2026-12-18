@@ -1,0 +1,371 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and active organization binding.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "activeOrgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "activeOrgId", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Tenant organization with approval thresholds and Gmail integration state.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "tier1Limit": { "type": "number" },
+        "tier2Limit": { "type": "number" },
+        "gmailConnected": { "type": "boolean" },
+        "gmailEmail": { "type": "string", "maxLength": 254 },
+        "gmailHistoryId": { "type": "string", "maxLength": 64 },
+        "gmailWatchExpiration": { "type": "string", "maxLength": 64 },
+        "lastSyncAt": { "type": "string", "maxLength": 64 },
+        "retentionDays": { "type": "integer" },
+        "allowedSenders": { "type": "string", "maxLength": 2000 },
+        "autoReplyEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerUid", "currency", "tier1Limit", "tier2Limit", "gmailConnected", "retentionDays", "autoReplyEnabled", "createdAt", "updatedAt"]
+    },
+    "OrgMember": {
+      "title": "OrgMember",
+      "description": "RBAC membership assignment for an organization.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ORG_ADMIN", "FINANCE_MANAGER", "ACCOUNTANT", "AP_OFFICER", "AR_OFFICER", "PAYMENT_VERIFIER", "DEPT_MANAGER", "AUDITOR", "READ_ONLY"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "branch": { "type": "string", "maxLength": 80 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "department", "branch", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Customer or vendor invoice with deterministic outstanding balance.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "partyType": { "type": "string", "enum": ["CUSTOMER", "VENDOR"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "outstandingAmount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "status": { "type": "string", "enum": ["OPEN", "PARTIALLY_PAID", "PAID", "OVERPAID", "DISPUTED", "CANCELLED"] },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "version": { "type": "integer" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceNumber", "partyName", "partyType", "department", "totalAmount", "paidAmount", "outstandingAmount", "currency", "status", "dueDate", "version", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "BankTransaction": {
+      "title": "BankTransaction",
+      "description": "Trusted bank statement or payment gateway settlement record used as verification evidence.",
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "utrNumber": { "type": "string", "maxLength": 128 },
+        "payerName": { "type": "string", "maxLength": 160 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "valueDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["SETTLED", "PENDING", "REVERSED", "FAILED"] },
+        "sourceFeed": { "type": "string", "maxLength": 80 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transactionId", "utrNumber", "payerName", "bankName", "amount", "currency", "valueDate", "status", "sourceFeed", "ownerUid", "createdAt"]
+    },
+    "FinancialDocument": {
+      "title": "FinancialDocument",
+      "description": "Uploaded or Gmail-ingested payment slip, invoice, or bank statement.",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sha256": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "fileSize": { "type": "integer" },
+        "documentType": { "type": "string", "maxLength": 64 },
+        "sourceChannel": { "type": "string", "enum": ["WEB_UPLOAD", "GMAIL_WEBHOOK", "GMAIL_SYNC"] },
+        "emailId": { "type": "string", "maxLength": 128 },
+        "ocrConfidence": { "type": "number" },
+        "extractionConfidence": { "type": "number" },
+        "rawText": { "type": "string", "maxLength": 60000 },
+        "previewDataUrl": { "type": "string", "maxLength": 350000 },
+        "status": { "type": "string", "maxLength": 64 },
+        "version": { "type": "integer" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "filename", "mimeType", "sha256", "fileSize", "documentType", "sourceChannel", "ocrConfidence", "extractionConfidence", "rawText", "status", "version", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Extracted, verified, and reconciled financial payment record.",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "emailId": { "type": "string", "maxLength": 128 },
+        "payerName": { "type": "string", "maxLength": 160 },
+        "payeeName": { "type": "string", "maxLength": 160 },
+        "payerAccountMasked": { "type": "string", "maxLength": 64 },
+        "payeeAccountMasked": { "type": "string", "maxLength": 64 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "paymentMethod": { "type": "string", "maxLength": 64 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "utrNumber": { "type": "string", "maxLength": 128 },
+        "upiReference": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "paymentTime": { "type": "string", "maxLength": 32 },
+        "amount": { "type": "number" },
+        "allocatedAmount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "paymentDescription": { "type": "string", "maxLength": 500 },
+        "ocrConfidence": { "type": "number" },
+        "extractionConfidence": { "type": "number" },
+        "status": { "type": "string", "enum": ["UPLOADED", "PROCESSING", "EXTRACTION_FAILED", "PENDING_VERIFICATION", "PENDING_REVIEW", "PENDING_APPROVAL", "VERIFIED", "PARTIALLY_PAID", "PAID", "OVERPAID", "FAILED", "REJECTED", "DISPUTED", "REFUNDED", "CANCELLED"] },
+        "verificationEvidence": { "type": "string", "maxLength": 500 },
+        "reconciliationNote": { "type": "string", "maxLength": 1000 },
+        "approvalStatus": { "type": "string", "enum": ["NOT_REQUIRED", "PENDING", "APPROVED", "REJECTED"] },
+        "workflowId": { "type": "string", "maxLength": 128 },
+        "confirmationId": { "type": "string", "maxLength": 128 },
+        "provenanceJson": { "type": "string", "maxLength": 12000 },
+        "correctionsJson": { "type": "string", "maxLength": 12000 },
+        "allocationsJson": { "type": "string", "maxLength": 12000 },
+        "version": { "type": "integer" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "payerName", "payeeName", "bankName", "paymentMethod", "transactionId", "utrNumber", "invoiceNumber", "paymentDate", "amount", "allocatedAmount", "currency", "ocrConfidence", "extractionConfidence", "status", "approvalStatus", "workflowId", "version", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "WorkflowExecution": {
+      "title": "WorkflowExecution",
+      "description": "Stateful multi-agent workflow checkpoint with interrupt and resume support.",
+      "type": "object",
+      "properties": {
+        "workflowId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "threadId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "currentNode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["RUNNING", "INTERRUPTED_REVIEW", "INTERRUPTED_APPROVAL", "COMPLETED", "FAILED", "DEAD_LETTER"] },
+        "retryCount": { "type": "integer" },
+        "humanApprovalStatus": { "type": "string", "enum": ["NONE", "PENDING", "APPROVED", "REJECTED"] },
+        "errorDetails": { "type": "string", "maxLength": 2000 },
+        "nodeHistoryJson": { "type": "string", "maxLength": 25000 },
+        "checkpointJson": { "type": "string", "maxLength": 25000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workflowId", "threadId", "documentId", "currentNode", "status", "retryCount", "humanApprovalStatus", "nodeHistoryJson", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "ApprovalRequest": {
+      "title": "ApprovalRequest",
+      "description": "Human-in-the-loop financial approval request enforcing separation of duties.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "workflowId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "payerName": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "requiredRole": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "requestedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "delegatedToEmail": { "type": "string", "maxLength": 254 },
+        "decidedByUid": { "type": "string", "maxLength": 128 },
+        "decidedByEmail": { "type": "string", "maxLength": 254 },
+        "decisionComment": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "workflowId", "documentId", "amount", "currency", "requiredRole", "reason", "status", "requestedByUid", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "IngestedEmail": {
+      "title": "IngestedEmail",
+      "description": "Gmail message metadata and classification record.",
+      "type": "object",
+      "properties": {
+        "gmailMessageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gmailThreadId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sender": { "type": "string", "minLength": 1, "maxLength": 254 },
+        "recipient": { "type": "string", "maxLength": 254 },
+        "subject": { "type": "string", "maxLength": 500 },
+        "bodyPreview": { "type": "string", "maxLength": 8000 },
+        "classification": { "type": "string", "enum": ["PAYMENT_CONFIRMATION", "PAYMENT_RECEIPT", "INVOICE_SUBMISSION", "REFUND_REQUEST", "BANK_STATEMENT", "PAYMENT_DISPUTE", "GENERAL_FINANCIAL", "UNRELATED"] },
+        "receivedAt": { "type": "string", "maxLength": 64 },
+        "attachmentCount": { "type": "integer" },
+        "matchedPaymentCount": { "type": "integer" },
+        "processingStatus": { "type": "string", "enum": ["QUEUED", "PROCESSING", "COMPLETED", "NEEDS_REVIEW", "FAILED"] },
+        "correlationSummary": { "type": "string", "maxLength": 1500 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gmailMessageId", "gmailThreadId", "sender", "subject", "classification", "receivedAt", "attachmentCount", "matchedPaymentCount", "processingStatus", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "ConfirmationSlip": {
+      "title": "ConfirmationSlip",
+      "description": "Generated internal payment confirmation slip record with QR verification token.",
+      "type": "object",
+      "properties": {
+        "slipNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "payerName": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "allocatedAmount": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "verificationToken": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "approvedByEmail": { "type": "string", "maxLength": 254 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slipNumber", "paymentId", "amount", "allocatedAmount", "remainingBalance", "currency", "verificationToken", "approvedByEmail", "ownerUid", "createdAt"]
+    },
+    "NotificationLog": {
+      "title": "NotificationLog",
+      "description": "Idempotent notification and Gmail reply delivery log.",
+      "type": "object",
+      "properties": {
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["GMAIL_REPLY", "EMAIL", "IN_APP"] },
+        "eventType": { "type": "string", "maxLength": 64 },
+        "recipient": { "type": "string", "maxLength": 254 },
+        "subject": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["PENDING", "SENT", "FAILED"] },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["idempotencyKey", "channel", "eventType", "recipient", "subject", "status", "ownerUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable enterprise audit log record.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "correlationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "entityType", "entityId", "correlationId", "summary", "ownerUid", "createdAt"]
+    },
+    "Counterparty": {
+      "title": "Counterparty",
+      "description": "Enterprise Customer or Vendor master record with GSTIN, terms, and credit limit.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "partyType": { "type": "string", "enum": ["CUSTOMER", "VENDOR"] },
+        "gstin": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "department": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "paymentTermsDays": { "type": "integer" },
+        "creditLimit": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "partyType", "department", "currency", "paymentTermsDays", "creditLimit", "status", "ownerUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and active organization mapping."
+    },
+    "/orgs/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organization configuration and Gmail ingestion metadata."
+    },
+    "/orgs/{orgId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/OrgMember" },
+      "description": "Organization RBAC roles and departments."
+    },
+    "/orgs/{orgId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Organization invoices ledger."
+    },
+    "/orgs/{orgId}/bankTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/BankTransaction" },
+      "description": "Trusted bank feed transactions."
+    },
+    "/orgs/{orgId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Uploaded and ingested financial documents."
+    },
+    "/orgs/{orgId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Extracted and reconciled payment records."
+    },
+    "/orgs/{orgId}/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/WorkflowExecution" },
+      "description": "LangGraph-style workflow checkpoints."
+    },
+    "/orgs/{orgId}/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/ApprovalRequest" },
+      "description": "Human approval queue and decisions."
+    },
+    "/orgs/{orgId}/emails/{emailId}": {
+      "schema": { "$ref": "#/entities/IngestedEmail" },
+      "description": "Ingested Gmail messages."
+    },
+    "/orgs/{orgId}/confirmations/{confirmationId}": {
+      "schema": { "$ref": "#/entities/ConfirmationSlip" },
+      "description": "Generated payment confirmation slips."
+    },
+    "/orgs/{orgId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationLog" },
+      "description": "Notification and Gmail reply delivery logs."
+    },
+    "/orgs/{orgId}/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable enterprise audit trail."
+    },
+    "/orgs/{orgId}/counterparties/{partyId}": {
+      "schema": { "$ref": "#/entities/Counterparty" },
+      "description": "Customer and Vendor master directory."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "FinRecon AI",
+  "description": "Enterprise AI-powered payment slip management, Gmail webhook ingestion, and financial reconciliation platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
